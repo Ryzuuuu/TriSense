@@ -58,6 +58,6 @@
     <line x1="25" y1="68" x2="225" y2="68" stroke="#21262d" stroke-width="1"/>
     <text x="25" y="90" class="spec-line">• MediaPipe Hands + Pose</text>
     <text x="25" y="110" class="spec-line">• Auto Sign Segmentation</text>
-    <text x="25" y="130" class="spec-line">• CNN+BiGRU · 64.5% Test</text>
+    <text x="25" y="130" class="spec-line">• CNN+BiGRU · 67.7% Test</text>
   </g>
 </svg>
