@@ -24,6 +24,23 @@ RAW_DIR = os.path.join(HERE, "raw_videos")
 OUT_DIR = os.path.join(HERE, "landmarks")
 
 
+def native_window(start, end, listed_fps, file_fps):
+    """WLASL counts frames at its listed fps (25). Returns the same window in the file's own frames."""
+    if end == -1 or listed_fps <= 0 or file_fps <= 0 or abs(file_fps - listed_fps) < 0.5:
+        return start, end
+    k = file_fps / listed_fps
+    return round((start - 1) * k) + 1, round(end * k)
+
+
+def _file_fps(path):
+    import cv2
+
+    cap = cv2.VideoCapture(path)
+    fps = cap.get(cv2.CAP_PROP_FPS) or 0.0
+    cap.release()
+    return fps
+
+
 def _work(meta):
     from mute_mode.holistic import extract_video
 
@@ -31,9 +48,10 @@ def _work(meta):
     if os.path.exists(out):
         return meta, "cached"
     try:
-        seq = extract_video(os.path.join(RAW_DIR, meta["path"]),
-                            frame_start=int(meta.get("frame_start") or 1),
-                            frame_end=int(meta.get("frame_end") or -1))
+        path = os.path.join(RAW_DIR, meta["path"])
+        start, end = native_window(int(meta.get("frame_start") or 1), int(meta.get("frame_end") or -1),
+                                   float(meta.get("fps") or 25), _file_fps(path))
+        seq = extract_video(path, frame_start=start, frame_end=end)
     except Exception as e:
         return meta, f"error: {e}"
     if seq is None:

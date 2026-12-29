@@ -34,27 +34,35 @@ All numbers use the official WLASL split (677 train, 171 val, 155 test clips;
 | Model | Evaluation | Top 1 | Top 5 |
 |-------|-----------|-------|-------|
 | v1 (Phase 1) | random 80/20 split of 734 clips, same signers on both sides | 33.3% | not reported |
-| **v2, device model** (`checkpoints/sign_v2.pth`, trained on train+val) | official test split | **64.5%** | **81.9%** |
-| v2, model selected on val (mean of 3 seeds) | official test split | 61.9% ± 2.6 | 79.6% |
-| v2 live path (`eval_live.py`, 60 test videos streamed frame by frame) | official test split | 61.7% | 78.3% (top 3) |
+| **v2, device model** (`checkpoints/sign_v2.pth`, trained on train+val) | official test split | **67.7%** | **85.2%** |
+| v2, model selected on val (mean of 3 seeds) | official test split | 67.7% ± 2.3 | 81.9% |
+| v2, signers never seen in training (mean of 3 seeds) | five folds, 1,003 clips | 67.2% | 86.8% |
+| v2 live path (103 whole test videos streamed frame by frame) | official test split | 65.0% | 80.6% (top 3) |
 
-With the confidence gate (0.45) the live recogniser speaks on 32 of 60 test
-signs and is correct on **90.6%** of the ones it speaks. When unsure it stays
+With the confidence gate (0.45) the live recogniser speaks on 63 of 103
+test signs and is correct on 56 of them (**88.9%**). When unsure it stays
 silent instead of voicing a wrong word.
 
 Ablation (3 seeds each, same split):
 
 | Variant | Val top 1 | Test top 1 | Test top 5 |
 |---------|-----------|------------|------------|
-| Full features (hands in body frame + handshape + upper body) | 69.8% | 61.9% ± 2.6 | 79.6% |
-| Handshape only (v1 style features) | 64.3% | 60.2% ± 3.6 | 79.1% |
-| Full features, no augmentation (1 seed) | 63.2% | 58.7% | 78.1% |
+| Full features (hands in body frame + handshape + upper body) | 72.7% | 67.7% ± 2.3 | 81.9% |
+| Handshape only (v1 style features) | 67.1% | 62.2% ± 2.6 | 81.5% |
+| Full features, no augmentation (1 seed) | 68.4% | 62.6% | 80.6% |
 
 Reading this honestly: most of the jump from 33% comes from the data pipeline
 (correct sign windows, all reachable clips) together with the new model, its
 training recipe and augmentation. Body relative hand position helps
-consistently on validation (+5.5 points) but only slightly on the test set
-(+1.7 points), which is within the noise of a 155 clip test set.
+by 5.6 points on validation and 5.5 on the test set, although three seeds and 155
+test clips do not settle the exact size.
+
+Correction, December 2026: WLASL gives sign boundaries as frame numbers at 25 fps,
+but the source videos of 27 clips run at 29.97 fps, so those clips had been cut in
+the wrong place. `mute_mode/build_landmarks.py` now converts the window to the frame
+rate of each file. All figures above use the corrected clips. Earlier versions of
+this page reported 64.5% top 1. The committed device model was trained before the
+fix, with 19 of its 848 clips still wrongly cut.
 
 For context, published pose based results on the official WLASL100 benchmark
 (about 2,000 clips) are roughly 55% (Pose TGCN) to 63% (SPOTER). Those use a
@@ -123,7 +131,7 @@ frames per second on the development laptop.
 ## 6. Tests
 
 New unit tests: `tests/test_blind_engine.py`, `tests/test_tts_and_haptics.py`,
-`tests/test_deaf_pipeline.py`, `tests/test_mute_v2.py`. The pytest suite now has 59 tests (was 38) and all pass, as do `ruff`, `blind_mode/synthetic_test.py`, `deaf_mode/test_main_loop.py` (with the real Vosk model) and `shared/test_mode_manager.py` (with the v2 recogniser).
+`tests/test_deaf_pipeline.py`, `tests/test_mute_v2.py`. The pytest suite now has 60 tests (was 38) and all pass, as do `ruff`, `blind_mode/synthetic_test.py`, `deaf_mode/test_main_loop.py` (with the real Vosk model) and `shared/test_mode_manager.py` (with the v2 recogniser).
 
 ## Reproduce
 
