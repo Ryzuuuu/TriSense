@@ -34,7 +34,7 @@ for _stream in (sys.stdout, sys.stderr):
         pass
 
 from flask import Flask, abort, jsonify, render_template, send_from_directory  # noqa: E402
-from flask_socketio import SocketIO  # noqa: E402
+from flask_socketio import SocketIO, emit  # noqa: E402
 
 ROOT = os.path.abspath(os.path.dirname(__file__))
 sys.path.insert(0, ROOT)
@@ -200,6 +200,7 @@ def handle_mode_switch(data):
                 _audio_source = None
                 manager.switch_mode("DEAF", wav_path=SAMPLE_WAV, use_mock=True, real_time=True,
                                     mock_display=True, on_caption_update=on_caption_update)
+                emit("sample_started")
             else:
                 from deaf_mode.audio_stream import PushAudioStreamer
                 _audio_source = PushAudioStreamer()
@@ -277,7 +278,15 @@ def broadcast_state():
     })
 
 
+def warm_up():
+    """Open Deaf and Mute Mode once so the models are loaded before the first real switch."""
+    print("[EMULATOR] Loading the speech and sign models, please wait...")
+    for new_mode in ("DEAF", "MUTE", "IDLE"):
+        handle_mode_switch({"mode": new_mode})
+
+
 if __name__ == "__main__":
+    warm_up()
     print("[EMULATOR] Starting TriSense demo console on http://127.0.0.1:5000")
     threading.Thread(target=background_poller, daemon=True).start()
     socketio.run(app, host="127.0.0.1", port=5000, allow_unsafe_werkzeug=True)

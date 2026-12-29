@@ -266,7 +266,7 @@ socket.on('log', (d) => addLog(d.msg, d.kind === 'error' ? 'error' : ''));
 socket.on('error', (d) => addLog('Error: ' + d.message, 'error'));
 
 function requestMode(m, extra) {
-  stopMic(); stopVideo();
+  playRun++; stopMic(); stopVideo();
   socket.emit('request_mode_switch', Object.assign({ mode: m }, extra || {}));
 }
 document.querySelectorAll('.mode-btn').forEach(b => b.onclick = () => requestMode(b.dataset.mode));
@@ -414,7 +414,7 @@ function runScenario(name) {
 }
 
 // ── DEAF ──────────────────────────────────────────────────────────────────
-let audioCtx = null, micStream = null, procNode = null, sampleAudio = null;
+let audioCtx = null, micStream = null, procNode = null, sampleAudio = null, sampleWanted = false;
 function renderOled(lines) {
   $('#oled').innerHTML = '<div class="hdr">TriSense ASR [REC]</div>' + (lines.length ? lines.map(l => l.replace(/[<>&]/g, '')).join('\n') : '');
 }
@@ -444,11 +444,18 @@ $('#deaf-mic').onclick = async () => {
   } catch (e) { $('#deaf-note').textContent = 'Microphone unavailable: ' + e.message; addLog('Mic error: ' + e.message, 'error'); }
 };
 $('#deaf-sample').onclick = () => {
-  requestMode('DEAF', { source: 'sample' });
+  requestMode('DEAF', { source: 'sample' }); sampleWanted = true;
+  $('#deaf-note').textContent = 'Loading the speech model…';
+};
+// The recogniser has just started on the sample, so play the sound in step with the captions.
+socket.on('sample_started', () => {
+  if (!sampleWanted) return;
+  if (sampleAudio) sampleAudio.pause();
   sampleAudio = new Audio('/media/sample.wav'); sampleAudio.play().catch(() => {});
   $('#deaf-note').textContent = 'Playing the recorded sample through Vosk…';
-};
+});
 function stopMic() {
+  sampleWanted = false;
   if (procNode) { procNode.disconnect(); procNode = null; }
   if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
   if (audioCtx) { audioCtx.close(); audioCtx = null; }
@@ -460,6 +467,7 @@ function stopMic() {
 const video = $('#video'), overlay = $('#overlay'), octx = overlay.getContext('2d');
 const grab = document.createElement('canvas'), gctx = grab.getContext('2d');
 let camStream = null, sendTimer = null, currentClip = null, clips = [], stats = { clips: 0, correct: 0 }, clipScored = false;
+let signOpen = false, finishing = null, idleFrames = 0, playRun = 0;
 const HAND = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
 const BODY = [[11,12],[11,13],[13,15],[12,14],[14,16]];
 fetch('/api/info').then(r => r.json()).then(info => {
@@ -474,7 +482,7 @@ fetch('/api/clips').then(r => r.json()).then(list => {
   if (!list.length) $('#mute-note').textContent = 'No local test clips (run mute_mode/wlasl_fetch.py). Webcam still works.';
 });
 function startSending() {
-  stopSending();
+  stopSending(); signOpen = true;
   sendTimer = setInterval(() => {
     if (video.readyState < 2 || video.paused) return;
     const w = 480, h = Math.round(w * video.videoHeight / video.videoWidth) || 360;
@@ -483,6 +491,30 @@ function startSending() {
   }, 80);
 }
 function stopSending() { if (sendTimer) { clearInterval(sendTimer); sendTimer = null; } }
+// The recogniser closes a sign only after a few frames without hands. A clip that ends
+// with the hands still raised never gives it those, so its answer would come out during
+// the next clip. Send blank frames until the recogniser is idle again.
+function finishSign() {
+  stopSending();
+  if (finishing) return finishing;
+  if (!signOpen) return Promise.resolve();
+  const blank = document.createElement('canvas'); blank.width = 480; blank.height = 360;
+  blank.getContext('2d').fillRect(0, 0, 480, 360);
+  const started = Date.now(); idleFrames = 0;
+  finishing = new Promise(done => {
+    const t = setInterval(() => {
+      if (mode !== 'MUTE' || idleFrames >= 3 || Date.now() - started > 4000) {
+        clearInterval(t); finishing = null; signOpen = false; return done();
+      }
+      blank.toBlob(b => b && b.arrayBuffer().then(buf => socket.volatile.emit('mute_frame', buf)), 'image/jpeg', 0.75);
+    }, 80);
+  });
+  return finishing;
+}
+function clearPrediction() {
+  $('#pred-word').textContent = '…'; $('#pred-word').classList.add('silent'); $('#pred-bars').innerHTML = '';
+  $('#pred-verdict').className = 'verdict quiet'; $('#pred-verdict').textContent = 'no sign yet';
+}
 function stopVideo() {
   stopSending();
   if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
@@ -496,7 +528,10 @@ function ensureMute(cb) {
   setTimeout(() => clearInterval(wait), 15000);
 }
 $('#mute-cam').onclick = () => ensureMute(async () => {
-  stopVideo(); currentClip = null; $('#pred-truth').textContent = '';
+  const run = ++playRun;
+  stopVideo(); await finishSign();
+  if (run !== playRun || mode !== 'MUTE') return;
+  currentClip = null; $('#pred-truth').textContent = ''; clearPrediction();
   try {
     camStream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
     video.srcObject = camStream; video.loop = false; await video.play();
@@ -506,20 +541,28 @@ $('#mute-cam').onclick = () => ensureMute(async () => {
 });
 function playClip(i) {
   const c = clips[i]; if (!c) return;
-  ensureMute(() => {
-    stopVideo(); currentClip = c; clipScored = false; $('#clip-select').value = String(i);
+  ensureMute(async () => {
+    const run = ++playRun;
+    stopVideo(); await finishSign();   // let the previous clip get its own answer first
+    if (run !== playRun || mode !== 'MUTE') return;
+    currentClip = c; clipScored = false; clearPrediction(); $('#clip-select').value = String(i);
     $('#stage').classList.remove('mirror');
     video.src = '/clips/' + c.path; video.loop = false;
-    video.onended = () => { stopSending(); addLog('Clip ended'); };
+    video.onended = async () => {
+      addLog('Clip ended'); await finishSign();
+      if (run === playRun && !clipScored) $('#pred-verdict').textContent = 'no sign detected';
+    };
     video.play().then(() => { $('#stage-ph').classList.add('hidden'); startSending(); });
     $('#pred-truth').textContent = 'true sign: ' + c.gloss.toUpperCase();
     stats.clips++; $('#s-clips').textContent = stats.clips;
   });
 }
-$('#clip-select').onchange = (e) => { if (e.target.value !== '') playClip(+e.target.value); };
+// blur, so the 0 to 3 mode keys keep working after a clip is chosen
+$('#clip-select').onchange = (e) => { e.target.blur(); if (e.target.value !== '') playClip(+e.target.value); };
 $('#clip-random').onclick = () => clips.length && playClip(Math.floor(Math.random() * clips.length));
 
 socket.on('mute_status', (d) => {
+  idleFrames = (d.recording || d.lh || d.rh || d.pose) ? 0 : idleFrames + 1;
   const st = $('#sign-state'); st.textContent = d.recording ? '● recording sign' : (d.lh || d.rh ? 'hands visible' : 'waiting for hands');
   st.className = 'state' + (d.recording ? ' rec' : '');
   const r = overlay.getBoundingClientRect(); overlay.width = r.width; overlay.height = r.height;
