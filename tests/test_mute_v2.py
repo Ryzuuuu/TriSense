@@ -111,3 +111,11 @@ def test_live_recognizer_segments_one_sign(tmp_path):
     preds = [q for q in preds if q]
     assert len(preds) == 1
     assert preds[0]["label"] in ("a", "b", "c") and 28 <= preds[0]["frames"] <= 36
+
+
+def test_wlasl_window_is_converted_to_file_frame_rate():
+    from mute_mode.build_landmarks import native_window
+    assert native_window(5710, 5831, 25, 29.97) == (6845, 6990)  # "drink", checked against the video by eye
+    assert native_window(5710, 5831, 25, 25.0) == (5710, 5831)
+    assert native_window(1, -1, 25, 29.97) == (1, -1)  # whole clip
+    assert native_window(5710, 5831, 25, 0.0) == (5710, 5831)  # unreadable rate
