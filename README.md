@@ -178,7 +178,7 @@ Open [http://127.0.0.1:5000](http://127.0.0.1:5000) in Chrome or Edge. Every pan
 | **Deaf** | Stream your **microphone** to the offline Vosk recogniser and see the exact 3-line OLED view plus a transcript, or play the recorded sample sentence. |
 | **Mute** | Sign to your **webcam** or play one of the held-out WLASL **test clips** (with the true label shown). Landmarks are drawn live, the recording state shows when a sign is captured, and the top-3 predictions appear with a correct / wrong verdict. |
 
-Everything the device would say is read aloud by the browser and logged, and ResourceGuard ownership updates live. Keys `0`-`3` switch modes. The page loads the Socket.IO client from a CDN, so the browser needs internet access the first time.
+Everything the device would say is read aloud by the browser and logged, and ResourceGuard ownership updates live. Keys `0`-`3` switch modes. The page and all its scripts are served from this repository, so it works without internet access.
 
 ### Mode Manager from Python
 
