@@ -26,7 +26,7 @@
 | :--- | :--- | :--- |
 | **Blind** | Visual impairment | Three ultrasonic sensors (left / center / right) measure obstacle distance and closing speed; haptic motors pulse by urgency, close obstacles trigger an alert even when nothing moves, and the device speaks a short warning. |
 | **Deaf** | Hearing impairment | A microphone feeds an offline speech recogniser; live captions are formatted and shown on a small OLED. |
-| **Mute** | Speech impairment | A camera feeds hand + upper-body landmark trackers; each sign is segmented automatically, classified among 100 ASL words (**64.5 % top-1 on the official WLASL test split**) and spoken aloud when the model is confident. |
+| **Mute** | Speech impairment | A camera feeds hand + upper-body landmark trackers; each sign is segmented automatically, classified among 100 ASL words (**67.7 % top-1 on the official WLASL test split**) and spoken aloud when the model is confident. |
 
 Everything runs **on the device with no internet connection** (cloud APIs are never used at runtime). A thread-safe **Mode Manager** guarantees that only one mode owns the shared peripherals (camera, microphone, speaker, OLED, GPIO) at a time.
 
@@ -38,7 +38,7 @@ The whole stack also runs on a laptop: a bundled mock `RPi.GPIO`, WAV/video file
 
 - **Blind Mode** - 3-sensor HC-SR04 polling at 10 Hz, median-filtered distances, closing speed from real timestamps, time-to-collision **and** proximity alerts (a static wall still warns you), tiered non-blocking haptic pulses (150 / 300 / 500 ms) and spoken "Obstacle ahead / left / right" alerts, with echo time-outs so a dead sensor can never stall the loop.
 - **Deaf Mode** - 16 kHz mono PCM streaming, offline Vosk recognition on a worker thread with partial and final results (the last sentence is flushed when audio ends), caption formatter (capitalisation, punctuation, 20-character wrapping, "..." overflow marker) and a 3-line rolling SSD1306 OLED viewport.
-- **Mute Mode** - MediaPipe hand **and** pose landmarks (run in parallel), body-relative hand position plus wrist-relative handshape features, activity-based sign segmentation and a 182,245-parameter CNN + BiGRU classifier over a 100-word ASL vocabulary trained on 1,004 WLASL clips: **64.5 % top-1 / 81.9 % top-5** on the official test split (Phase 1: 33.3 % on a random split).
+- **Mute Mode** - MediaPipe hand **and** pose landmarks (run in parallel), body-relative hand position plus wrist-relative handshape features, activity-based sign segmentation and a 182,245-parameter CNN + BiGRU classifier over a 100-word ASL vocabulary trained on WLASL clips: **67.7 % top-1 / 85.2 % top-5** on the official test split (Phase 1: 33.3 % on a random split).
 - **Mode Manager** - exclusive resource locking (`SPEAKER`, `CAMERA`, `MICROPHONE`, `DISPLAY`, `GPIO_SENSORS`, `GPIO_MOTORS`), serialised clean transitions that stop the old pipeline before the new one starts, and a keyboard trigger standing in for the planned GPIO mode button.
 - **Shared TTS** - one text-to-speech worker owned by the Mode Manager, with per-phrase cool-downs, a bounded queue that is flushed on every mode switch, and console logging when no speech backend is installed.
 - **Demo console** - Flask + Socket.IO web app: drag obstacles or run Blind scenarios, caption your own microphone, sign to your webcam or replay unseen WLASL test clips, hear everything the device says, and watch resource ownership live.
@@ -86,7 +86,7 @@ Requesting a mode whose resources are held by another mode raises `ResourceLockE
 * **Landmarks:** MediaPipe `HandLandmarker` (21 3D keypoints per hand) **plus** `PoseLandmarker` for the upper body, so the model sees where the hands are and how they move, not only their shape (`mute_mode/holistic.py`, `mute_mode/features.py`).
 * **Segmentation:** a sign starts when a hand appears and ends when the hands drop; the segment is resampled to 32 frames exactly as in training (`mute_mode/recognizer.py`).
 * **Classifier:** `SignClassifierV2` - temporal separable CNN + BiGRU + attention pooling, **182,245 parameters (~0.7 MB)**, 100-word ASL vocabulary trained on 1,004 [WLASL](https://github.com/dxli94/WLASL) clips.
-* **Accuracy (official WLASL test split):** **64.5 % top-1 / 81.9 % top-5** for the device model (Phase 1: 33.3 % on a random split). With the confidence gate it speaks on about half of the signs and is right 90.6 % of the time when it does. Details and ablations: [`docs/PHASE2_IMPROVEMENTS.md`](docs/PHASE2_IMPROVEMENTS.md).
+* **Accuracy (official WLASL test split):** **67.7 % top-1 / 85.2 % top-5** for the device model, and 67.2 % top-1 on signers it has never seen (Phase 1: 33.3 % on a random split). With the confidence gate it speaks on 63 of 103 streamed test videos and is right on 56 of them (88.9 %). Details and ablations: [`docs/PHASE2_IMPROVEMENTS.md`](docs/PHASE2_IMPROVEMENTS.md).
 * The Phase 1 recogniser (`classifier.py`, 68,324 parameters) is kept as a fallback when no v2 checkpoint is present.
 
 ### 4. Mode Manager - Resource Orchestration
@@ -232,7 +232,7 @@ python shared/test_mode_manager.py             # resource locking and mode trans
 python mute_mode/eval_live.py                  # streams held-out WLASL test videos through the live sign recogniser
 ```
 
-The pytest suite (59 tests) covers the Blind Mode engine (real timestamps, outliers, proximity alerts), the haptic driver, the TTS queue, the non-blocking Deaf Mode adapter and the Mute Mode v2 features, classifier and segmentation.
+The pytest suite (60 tests) covers the Blind Mode engine (real timestamps, outliers, proximity alerts), the haptic driver, the TTS queue, the non-blocking Deaf Mode adapter and the Mute Mode v2 features, classifier and segmentation.
 
 ---
 
@@ -308,7 +308,7 @@ TriSense/
 ## Project Status & Limitations
 
 - **Software complete on mock hardware** for all three modes plus the Mode Manager; **not yet deployed on a physical Raspberry Pi** (see the `HARDWARE_TODO.md` checklists). Mute Mode now runs two MediaPipe models per frame (~6 fps on the development laptop), so Pi 4 frame rate still has to be measured.
-- **Mute Mode is a word-level recogniser, not a translator:** 64.5 % top-1 on the official WLASL test split for 100 isolated words (2 to 17 training clips per word). It does not handle continuous signing, facial grammar or fingerspelling.
+- **Mute Mode is a word-level recogniser, not a translator:** 67.7 % top-1 on the official WLASL test split for 100 isolated words (2 to 17 training clips per word). It does not handle continuous signing, facial grammar or fingerspelling.
 - Deaf Mode uses the small English Vosk model; recognition quality depends heavily on microphone placement and noise.
 - The emulator is a local development server (Werkzeug), not a production deployment.
 
@@ -320,7 +320,7 @@ TriSense/
 - [x] **Phase 1B**: Deaf Mode Offline ASR Engine & OLED Subtitle Formatter
 - [x] **Phase 1C**: Mute Mode - 100-word ASL Vocabulary (WLASL), 734 real training samples, 33.33% validation accuracy, fully integrated under ModeManager
 - [x] **Phase 1D**: Mode Manager Resource Locking & Orchestration
-- [x] **Phase 2A**: Bug-fix pass on all three modes, Mute Mode v2 (33.3 % -> 64.5 % top-1 on the official split) and a rebuilt live demo console - see `docs/PHASE2_IMPROVEMENTS.md`
+- [x] **Phase 2A**: Bug-fix pass on all three modes, Mute Mode v2 (33.3 % -> 67.7 % top-1 on the official split) and a rebuilt live demo console - see `docs/PHASE2_IMPROVEMENTS.md`
 - [ ] **Phase 2B**: Model Quantization (ONNX / TFLite INT8 Export) & Edge Latency Profiling
 - [ ] **Phase 3**: Physical Raspberry Pi 4 GPIO Deployment & Field Validation
 
