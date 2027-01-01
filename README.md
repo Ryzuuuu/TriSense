@@ -289,6 +289,7 @@ TriSense/
 │   ├── mode_manager.py        # Thread-safe multi-mode resource orchestrator
 │   ├── tts_output.py          # Central text-to-speech worker
 │   └── test_mode_manager.py   # Mode manager & resource locking verification
+├── hardware_emulation/        # Virtual Raspberry Pi 4: timing and wiring tests of the drivers on a PC
 ├── tests/                     # Fast pytest unit tests (no hardware or models)
 ├── emulator_server.py         # Flask-SocketIO demo console backend (serves templates/)
 ├── templates/index.html       # Demo console UI (obstacles, mic captions, webcam signs)
@@ -308,6 +309,7 @@ TriSense/
 ## Project Status & Limitations
 
 - **Software complete on mock hardware** for all three modes plus the Mode Manager; **not yet deployed on a physical Raspberry Pi** (see the `HARDWARE_TODO.md` checklists). Mute Mode now runs two MediaPipe models per frame (~6 fps on the development laptop), so Pi 4 frame rate still has to be measured.
+- **Tested on an emulated board only:** `hardware_emulation/` runs the unmodified drivers on a virtual Raspberry Pi 4 whose parts follow their data sheets. In it, one obstacle sensing cycle takes 100 ms with walls close by and about 150 ms in open space. These results do not replace tests on real hardware.
 - **Mute Mode is a word-level recogniser, not a translator:** 67.7 % top-1 on the official WLASL test split for 100 isolated words (2 to 17 training clips per word). It does not handle continuous signing, facial grammar or fingerspelling.
 - Deaf Mode uses the small English Vosk model; recognition quality depends heavily on microphone placement and noise.
 - The emulator is a local development server (Werkzeug), not a production deployment.

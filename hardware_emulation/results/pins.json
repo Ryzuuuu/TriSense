@@ -1,0 +1,7 @@
+{
+ "first version": [
+  "center: GPIO19 already carries I2S word select",
+  "right: GPIO21 already carries I2S amplifier data"
+ ],
+ "current": []
+}
